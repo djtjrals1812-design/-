@@ -1,81 +1,51 @@
-# -
-2025/11월 
 using UnityEngine;
 using UnityEngine.UI;
-using UnityEngine.Video;
-using UnityEditor; // 파일 탐색기 열기용 (에디터 전용)
 
-public class VideoPlayerController : MonoBehaviour
+public class WebCamController : MonoBehaviour
 {
-    [Header("🎥 Components")]
-    public VideoPlayer videoPlayer;
-    public RawImage videoScreen;
-    public Button pickButton;
+    // Inspector에서 Raw Image 컴포넌트를 연결할 변수
+    public RawImage displayImage; 
 
-    private void Start()
+    private WebCamTexture webcamTexture;
+
+    void Start()
     {
-        // 1. 버튼 클릭 이벤트 연결 (파일 선택 시작)
-        pickButton.onClick.AddListener(PickAndPlayVideo);
-
-        // 2. 영상 준비 완료 이벤트 등록 (재생 시작 및 버튼 숨김 처리)
-        videoPlayer.prepareCompleted += OnVideoPrepared;
-
-        // 3. 영상 재생 종료 이벤트 등록 (버튼 다시 표시)
-        videoPlayer.loopPointReached += OnVideoEnd;
-    }
-
-#if UNITY_EDITOR
-    void PickAndPlayVideo()
-    {
-        // 파일 탐색기 열기
-        string path = EditorUtility.OpenFilePanel("Select a video", "", "mp4,mov,avi");
-
-        if (!string.IsNullOrEmpty(path))
+        // 1. 카메라 장치 확인
+        WebCamDevice[] devices = WebCamTexture.devices;
+        
+        if (devices.Length == 0)
         {
-            Debug.Log("선택된 영상 경로: " + path);
-
-            // Video Player의 Source를 URL 모드로 설정
-            videoPlayer.source = VideoSource.Url;
-
-            // 경로 지정 및 준비 시작
-            videoPlayer.url = path;
-            videoPlayer.Prepare();
+            Debug.LogError("카메라 장치를 찾을 수 없습니다.");
+            return;
         }
-        else
+
+        // 2. 사용할 카메라 선택 (첫 번째 카메라 사용)
+        string camName = devices[0].name;
+
+        // 3. WebCamTexture 생성 (해상도는 노트북 성능에 맞춰 조정 가능)
+        webcamTexture = new WebCamTexture(camName, 1280, 720, 30);
+
+        // 4. RawImage에 텍스처 연결
+        displayImage.texture = webcamTexture;
+
+        // 5. 카메라 시작
+        webcamTexture.Play();
+        Debug.Log($"카메라 재생 시작: {camName}");
+
+        // (선택 사항) 화면이 돌아갈 경우를 대비한 기본적인 보정
+        if (webcamTexture.videoVerticallyMirrored)
         {
-            Debug.Log("영상이 선택되지 않았습니다.");
+            // 좌우 반전 보정 (필요한 경우에만)
+            displayImage.rectTransform.localEulerAngles = new Vector3(0, 0, 180);
         }
     }
-
-    // 영상 준비 완료 후 호출
-    void OnVideoPrepared(VideoPlayer vp)
+    
+    // 컴포넌트나 오브젝트가 비활성화될 때 카메라를 끕니다.
+    private void OnDisable()
     {
-        // RawImage에 Video Player의 출력 텍스처 연결
-        videoScreen.texture = vp.texture;
-
-        // ⭐ 버튼 숨기기
-        pickButton.gameObject.SetActive(false);
-
-        vp.Play();
-        Debug.Log("🎬 영상 재생 시작");
+        if (webcamTexture != null && webcamTexture.isPlaying)
+        {
+            webcamTexture.Stop();
+        }
     }
-
-    // ⭐ 영상 재생이 끝났을 때 호출
-    void OnVideoEnd(VideoPlayer vp)
-    {
-        // 버튼 다시 표시
-        pickButton.gameObject.SetActive(true);
-
-        // (선택 사항) 영상 화면 초기화
-        videoScreen.texture = null;
-
-        Debug.Log("🛑 영상 재생 종료");
-    }
-#else
-    // 빌드된 게임 환경에서는 파일 선택 기능이 작동하지 않습니다.
-    void PickAndPlayVideo()
-    {
-        Debug.Log("⚠️ 현재 빌드 환경에서는 파일 선택 기능이 지원되지 않습니다.");
-    }
-#endif
 }
